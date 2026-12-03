@@ -2,7 +2,6 @@
 
 #include <algorithm>
 #include <chrono>
-#include <functional>
 #include <iomanip>
 #include <iostream>
 #include <string>
@@ -10,8 +9,6 @@
 #include <vector>
 
 namespace bench {
-
-using WorkloadFn = std::function<double(int, int)>;
 
 template <typename Fn>
 inline double measure_ms(Fn&& fn) {
@@ -35,11 +32,16 @@ inline void parallel_chunks(int num_threads, int total_items, Fn&& fn) {
    for (auto& th : threads) th.join();
 }
 
-inline double measure_mean(const WorkloadFn& single_run, int num_threads,
-                           int total_elements, int num_runs = 5) {
+template <typename Fn>
+inline double measure_mean(Fn&& single_run, int num_threads, int total_elements,
+                           int num_runs = 5) {
    std::vector<double> times(num_runs);
    for (int i = 0; i < num_runs; ++i) {
       times[i] = single_run(num_threads, total_elements);
+   }
+
+   if (num_runs <= 1) {
+      return times[0];
    }
 
    std::sort(times.begin(), times.end());
@@ -71,9 +73,10 @@ inline void print_table_columns(const std::string& container_name,
    std::cout << std::string(70, '-') << "\n";
 }
 
+template <typename MutexFn, typename LockFreeFn>
 inline void run_comparison_table(
     const std::string& container_name, const std::string& operation_name,
-    const WorkloadFn& mutex_workload, const WorkloadFn& lockfree_workload,
+    MutexFn&& mutex_workload, LockFreeFn&& lockfree_workload,
     const std::vector<int>& element_counts = {100000, 500000, 1000000},
     const std::vector<int>& thread_counts = {1, 2, 4, 6}, int num_runs = 5) {
    print_header(container_name, operation_name);
@@ -97,11 +100,13 @@ inline void run_comparison_table(
    }
 }
 
-template <typename MutexContainer, typename LockFreeContainer, typename SetupFn,
-          typename RunFn>
+template <typename MutexContainer, typename LockFreeContainer,
+          typename MutexSetupFn, typename LockFreeSetupFn, typename MutexRunFn,
+          typename LockFreeRunFn>
 inline void run_setup_comparison_table(
     const std::string& container_name, const std::string& operation_name,
-    SetupFn setup_fn, RunFn run_fn,
+    MutexSetupFn&& mutex_setup, LockFreeSetupFn&& lockfree_setup,
+    MutexRunFn&& mutex_run, LockFreeRunFn&& lockfree_run,
     const std::vector<int>& element_counts = {100000, 500000, 1000000},
     const std::vector<int>& thread_counts = {1, 2, 4, 6}, int num_runs = 5) {
    print_header(container_name, operation_name);
@@ -110,18 +115,18 @@ inline void run_setup_comparison_table(
       MutexContainer mutex_cont;
       LockFreeContainer lockfree_cont;
 
-      setup_fn(mutex_cont, total_elements);
-      setup_fn(lockfree_cont, total_elements);
+      mutex_setup(mutex_cont, total_elements);
+      lockfree_setup(lockfree_cont, total_elements);
 
       print_table_columns(container_name, total_elements, num_runs);
 
       for (int threads : thread_counts) {
          double mutex_time = measure_mean(
-             [&](int th, int n) { return run_fn(mutex_cont, th, n); }, threads,
-             total_elements, num_runs);
+             [&](int th, int n) { return mutex_run(mutex_cont, th, n); },
+             threads, total_elements, num_runs);
 
          double lockfree_time = measure_mean(
-             [&](int th, int n) { return run_fn(lockfree_cont, th, n); },
+             [&](int th, int n) { return lockfree_run(lockfree_cont, th, n); },
              threads, total_elements, num_runs);
 
          double speedup =

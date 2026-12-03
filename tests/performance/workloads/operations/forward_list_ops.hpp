@@ -7,6 +7,13 @@
 namespace perf::ops {
 
 template <typename ListType>
+void flist_setup(ListType& flist, int total_elements) {
+   for (int i = 0; i < total_elements; ++i) {
+      flist.push_front(i);
+   }
+}
+
+template <typename ListType>
 double flist_push_front(int num_threads, int total_elements) {
    ListType flist;
 
@@ -23,40 +30,27 @@ double flist_push_front(int num_threads, int total_elements) {
    return elapsed;
 }
 
-struct ForwardListSetup {
-   template <typename ListType>
-   void operator()(ListType& flist, int total_elements) const {
-      for (int i = 0; i < total_elements; ++i) {
-         flist.push_front(i);
-      }
-   }
-};
+template <typename ListType>
+double flist_contains(const ListType& flist, int num_threads,
+                      int total_elements) {
+   const int kTotalSearches = 60;
+   int step = total_elements / kTotalSearches;
 
-struct ForwardListContainsRun {
-   template <typename ListType>
-   double operator()(const ListType& flist, int num_threads,
-                     int total_elements) const {
-      const int kTotalSearches = 60;
-      int step = total_elements / kTotalSearches;
-
-      return bench::measure_ms([&]() {
-         bench::parallel_chunks(num_threads, kTotalSearches,
-                                [&](int start, int end) {
-                                   for (int i = start; i < end; ++i) {
-                                      bool found = flist.contains(i * step);
-                                      assert(found);
-                                   }
-                                });
-      });
-   }
-};
+   return bench::measure_ms([&]() {
+      bench::parallel_chunks(num_threads, kTotalSearches,
+                             [&](int start, int end) {
+                                for (int i = start; i < end; ++i) {
+                                   bool found = flist.contains(i * step);
+                                   assert(found);
+                                }
+                             });
+   });
+}
 
 template <typename ListType>
 double flist_pop_front(int num_threads, int total_elements) {
    ListType flist;
-   for (int i = 0; i < total_elements; ++i) {
-      flist.push_front(i);
-   }
+   flist_setup(flist, total_elements);
 
    double elapsed = bench::measure_ms([&]() {
       bench::parallel_chunks(num_threads, total_elements,

@@ -24,11 +24,17 @@ void run_operations_benchmarks() {
 
    bench::run_setup_comparison_table<ts::mutex_vector<int>,
                                      ts::lockfree_vector<int>>(
-       "Vector", "get", perf::ops::VectorSetup{}, perf::ops::VectorGetRun{});
+       "Vector", "get", perf::ops::vector_setup<ts::mutex_vector<int>>,
+       perf::ops::vector_setup<ts::lockfree_vector<int>>,
+       perf::ops::vector_get<ts::mutex_vector<int>>,
+       perf::ops::vector_get<ts::lockfree_vector<int>>);
 
    bench::run_setup_comparison_table<ts::mutex_vector<int>,
                                      ts::lockfree_vector<int>>(
-       "Vector", "set", perf::ops::VectorSetup{}, perf::ops::VectorSetRun{});
+       "Vector", "set", perf::ops::vector_setup<ts::mutex_vector<int>>,
+       perf::ops::vector_setup<ts::lockfree_vector<int>>,
+       perf::ops::vector_set<ts::mutex_vector<int>>,
+       perf::ops::vector_set<ts::lockfree_vector<int>>);
 
    bench::run_comparison_table(
        "Vector", "pop_back", perf::ops::vector_pop_back<ts::mutex_vector<int>>,
@@ -42,8 +48,11 @@ void run_operations_benchmarks() {
 
    bench::run_setup_comparison_table<ts::mutex_forward_list<int>,
                                      ts::lockfree_forward_list<int>>(
-       "ForwardList", "contains", perf::ops::ForwardListSetup{},
-       perf::ops::ForwardListContainsRun{});
+       "ForwardList", "contains",
+       perf::ops::flist_setup<ts::mutex_forward_list<int>>,
+       perf::ops::flist_setup<ts::lockfree_forward_list<int>>,
+       perf::ops::flist_contains<ts::mutex_forward_list<int>>,
+       perf::ops::flist_contains<ts::lockfree_forward_list<int>>);
 
    bench::run_comparison_table(
        "ForwardList", "pop_front",
@@ -61,8 +70,10 @@ void run_operations_benchmarks() {
 
    bench::run_setup_comparison_table<ts::mutex_list<int>,
                                      ts::lockfree_list<int>>(
-       "List", "contains", perf::ops::ListSetup{},
-       perf::ops::ListContainsRun{});
+       "List", "contains", perf::ops::list_setup<ts::mutex_list<int>>,
+       perf::ops::list_setup<ts::lockfree_list<int>>,
+       perf::ops::list_contains<ts::mutex_list<int>>,
+       perf::ops::list_contains<ts::lockfree_list<int>>);
 
    bench::run_comparison_table(
        "List", "pop_front", perf::ops::list_pop_front<ts::mutex_list<int>>,

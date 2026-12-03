@@ -7,6 +7,13 @@
 namespace perf::ops {
 
 template <typename ListType>
+void list_setup(ListType& lst, int total_elements) {
+   for (int i = 0; i < total_elements; ++i) {
+      lst.push_back(i);
+   }
+}
+
+template <typename ListType>
 double list_push_front(int num_threads, int total_elements) {
    ListType lst;
 
@@ -40,40 +47,26 @@ double list_push_back(int num_threads, int total_elements) {
    return elapsed;
 }
 
-struct ListSetup {
-   template <typename ListType>
-   void operator()(ListType& lst, int total_elements) const {
-      for (int i = 0; i < total_elements; ++i) {
-         lst.push_back(i);
-      }
-   }
-};
+template <typename ListType>
+double list_contains(const ListType& lst, int num_threads, int total_elements) {
+   const int kTotalSearches = 60;
+   int step = total_elements / kTotalSearches;
 
-struct ListContainsRun {
-   template <typename ListType>
-   double operator()(const ListType& lst, int num_threads,
-                     int total_elements) const {
-      const int kTotalSearches = 60;
-      int step = total_elements / kTotalSearches;
-
-      return bench::measure_ms([&]() {
-         bench::parallel_chunks(num_threads, kTotalSearches,
-                                [&](int start, int end) {
-                                   for (int i = start; i < end; ++i) {
-                                      bool found = lst.contains(i * step);
-                                      assert(found);
-                                   }
-                                });
-      });
-   }
-};
+   return bench::measure_ms([&]() {
+      bench::parallel_chunks(num_threads, kTotalSearches,
+                             [&](int start, int end) {
+                                for (int i = start; i < end; ++i) {
+                                   bool found = lst.contains(i * step);
+                                   assert(found);
+                                }
+                             });
+   });
+}
 
 template <typename ListType>
 double list_pop_front(int num_threads, int total_elements) {
    ListType lst;
-   for (int i = 0; i < total_elements; ++i) {
-      lst.push_back(i);
-   }
+   list_setup(lst, total_elements);
 
    double elapsed = bench::measure_ms([&]() {
       bench::parallel_chunks(num_threads, total_elements,
@@ -91,9 +84,7 @@ double list_pop_front(int num_threads, int total_elements) {
 template <typename ListType>
 double list_pop_back(int num_threads, int total_elements) {
    ListType lst;
-   for (int i = 0; i < total_elements; ++i) {
-      lst.push_back(i);
-   }
+   list_setup(lst, total_elements);
 
    double elapsed = bench::measure_ms([&]() {
       bench::parallel_chunks(num_threads, total_elements,
@@ -111,9 +102,7 @@ double list_pop_back(int num_threads, int total_elements) {
 template <typename ListType>
 double list_remove(int num_threads, int total_elements) {
    ListType lst;
-   for (int i = 0; i < total_elements; ++i) {
-      lst.push_back(i);
-   }
+   list_setup(lst, total_elements);
 
    const int kTotalRemovals = 60;
    int step = total_elements / kTotalRemovals;
