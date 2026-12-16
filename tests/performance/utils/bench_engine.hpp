@@ -28,20 +28,6 @@ inline double measure_ms(Fn&& fn) {
 }
 
 template <typename Fn>
-inline void parallel_chunks(int num_threads, int total_items, Fn&& fn) {
-   int chunk = total_items / num_threads;
-   std::vector<std::thread> threads;
-   threads.reserve(num_threads);
-
-   for (int t = 0; t < num_threads; ++t) {
-      int start = t * chunk;
-      int end = (t == num_threads - 1) ? total_items : (t + 1) * chunk;
-      threads.emplace_back([&fn, start, end]() { fn(start, end); });
-   }
-   for (auto& th : threads) th.join();
-}
-
-template <typename Fn>
 inline double measure_parallel_chunks(int num_threads, int total_items,
                                       Fn&& fn) {
    using clock = std::chrono::high_resolution_clock;
@@ -77,7 +63,7 @@ inline double measure_parallel_chunks(int num_threads, int total_items,
 }
 
 template <typename Fn>
-inline double measure_mean(Fn&& single_run, int num_threads, int total_elements,
+inline double trimmed_mean(Fn&& single_run, int num_threads, int total_elements,
                            int num_runs = 5) {
    std::vector<double> times(num_runs);
    for (int i = 0; i < num_runs; ++i) {
@@ -130,9 +116,9 @@ inline void run_comparison_table(
 
       for (int threads : thread_counts) {
          double mutex_time =
-             measure_mean(mutex_workload, threads, total_elements, num_runs);
+             trimmed_mean(mutex_workload, threads, total_elements, num_runs);
          double lockfree_time =
-             measure_mean(lockfree_workload, threads, total_elements, num_runs);
+             trimmed_mean(lockfree_workload, threads, total_elements, num_runs);
          double speedup =
              (lockfree_time > 0.0) ? (mutex_time / lockfree_time) : 0.0;
 
@@ -165,11 +151,11 @@ inline void run_setup_comparison_table(
       print_table_columns(container_name, total_elements, num_runs);
 
       for (int threads : thread_counts) {
-         double mutex_time = measure_mean(
+         double mutex_time = trimmed_mean(
              [&](int th, int n) { return mutex_run(mutex_cont, th, n); },
              threads, total_elements, num_runs);
 
-         double lockfree_time = measure_mean(
+         double lockfree_time = trimmed_mean(
              [&](int th, int n) { return lockfree_run(lockfree_cont, th, n); },
              threads, total_elements, num_runs);
 
