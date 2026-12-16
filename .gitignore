@@ -68,3 +68,6 @@ Testing/
 .cache/
 
 .vscode/
+
+.DS_Store
+docs/
