@@ -28,20 +28,6 @@ inline double measure_ms(Fn&& fn) {
 }
 
 template <typename Fn>
-inline void parallel_chunks(int num_threads, int total_items, Fn&& fn) {
-   int chunk = total_items / num_threads;
-   std::vector<std::thread> threads;
-   threads.reserve(num_threads);
-
-   for (int t = 0; t < num_threads; ++t) {
-      int start = t * chunk;
-      int end = (t == num_threads - 1) ? total_items : (t + 1) * chunk;
-      threads.emplace_back([&fn, start, end]() { fn(start, end); });
-   }
-   for (auto& th : threads) th.join();
-}
-
-template <typename Fn>
 inline double measure_parallel_chunks(int num_threads, int total_items,
                                       Fn&& fn) {
    using clock = std::chrono::high_resolution_clock;
