@@ -1,7 +1,9 @@
 #pragma once
 
 #include <algorithm>
+#include <barrier>
 #include <chrono>
+#include <cstdlib>
 #include <iomanip>
 #include <iostream>
 #include <string>
@@ -9,6 +11,13 @@
 #include <vector>
 
 namespace bench {
+
+inline void verify(bool condition, const char* msg) {
+   if (!condition) {
+      std::cerr << "\n[VERIFY FAILED] " << msg << '\n';
+      std::abort();
+   }
+}
 
 template <typename Fn>
 inline double measure_ms(Fn&& fn) {
@@ -30,6 +39,41 @@ inline void parallel_chunks(int num_threads, int total_items, Fn&& fn) {
       threads.emplace_back([&fn, start, end]() { fn(start, end); });
    }
    for (auto& th : threads) th.join();
+}
+
+template <typename Fn>
+inline double measure_parallel_chunks(int num_threads, int total_items,
+                                      Fn&& fn) {
+   using clock = std::chrono::high_resolution_clock;
+
+   int chunk = total_items / num_threads;
+   clock::time_point t_start;
+   clock::time_point t_end;
+
+   auto on_start = [&]() noexcept { t_start = clock::now(); };
+   auto on_end = [&]() noexcept { t_end = clock::now(); };
+
+   std::barrier start_barrier(num_threads, on_start);
+   std::barrier end_barrier(num_threads, on_end);
+
+   std::vector<std::thread> threads;
+   threads.reserve(num_threads);
+
+   for (int t = 0; t < num_threads; ++t) {
+      int start = t * chunk;
+      int end = (t == num_threads - 1) ? total_items : (t + 1) * chunk;
+      threads.emplace_back([&fn, &start_barrier, &end_barrier, start, end]() {
+         start_barrier.arrive_and_wait();
+         fn(start, end);
+         end_barrier.arrive_and_wait();
+      });
+   }
+
+   for (auto& th : threads) {
+      th.join();
+   }
+
+   return std::chrono::duration<double, std::milli>(t_end - t_start).count();
 }
 
 template <typename Fn>

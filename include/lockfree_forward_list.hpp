@@ -36,7 +36,7 @@ class lockfree_forward_list {
    lockfree_forward_list() = default;
 
    ~lockfree_forward_list() {
-      Node* curr = allocated_head_.load(std::memory_order_relaxed);
+      Node* curr = allocated_head_.load(std::memory_order_acquire);
       while (curr != nullptr) {
          Node* next = curr->alloc_next;
          delete curr;
@@ -49,29 +49,30 @@ class lockfree_forward_list {
 
    void push_front(const T& value) {
       Node* new_node = allocate_node(value);
-      Node* old_head = head_.load(std::memory_order_relaxed);
+      Node* old_head = head_.load(std::memory_order_acquire);
       while (true) {
          new_node->next.store(old_head, std::memory_order_relaxed);
          if (head_.compare_exchange_weak(old_head, new_node,
-                                         std::memory_order_release,
-                                         std::memory_order_relaxed)) {
+                                         std::memory_order_acq_rel,
+                                         std::memory_order_acquire)) {
             break;
          }
       }
-      size_.fetch_add(1, std::memory_order_relaxed);
+      size_.fetch_add(1, std::memory_order_acq_rel);
    }
 
-   void pop_front() {
+   bool pop_front() {
       Node* old_head = head_.load(std::memory_order_acquire);
       while (old_head != nullptr) {
-         Node* next = old_head->next.load(std::memory_order_relaxed);
+         Node* next = old_head->next.load(std::memory_order_acquire);
          if (head_.compare_exchange_weak(old_head, next,
-                                         std::memory_order_acquire,
+                                         std::memory_order_acq_rel,
                                          std::memory_order_acquire)) {
-            size_.fetch_sub(1, std::memory_order_relaxed);
-            return;
+            size_.fetch_sub(1, std::memory_order_acq_rel);
+            return true;
          }
       }
+      return false;
    }
 
    bool contains(const T& value) const {
@@ -85,13 +86,13 @@ class lockfree_forward_list {
       return false;
    }
 
-   size_t size() const { return size_.load(std::memory_order_relaxed); }
+   size_t size() const { return size_.load(std::memory_order_acquire); }
 
    bool empty() const { return size() == 0; }
 
    void clear() {
       head_.store(nullptr, std::memory_order_release);
-      size_.store(0, std::memory_order_relaxed);
+      size_.store(0, std::memory_order_release);
    }
 };
 

@@ -44,12 +44,11 @@ TEST(MutexForwardList, ConcurrentPopFront) {
 
    for (int i = 0; i < kInit; ++i) flist.push_front(i);
 
-   std::atomic<int> total_popped{0};
+   std::atomic<size_t> total_popped{0};
    std::vector<std::thread> threads;
    for (int t = 0; t < kThreads; ++t) {
       threads.emplace_back([&flist, &total_popped]() {
-         while (!flist.empty()) {
-            flist.pop_front();
+         while (flist.pop_front()) {
             total_popped.fetch_add(1, std::memory_order_relaxed);
          }
       });
@@ -57,8 +56,8 @@ TEST(MutexForwardList, ConcurrentPopFront) {
    for (auto& t : threads) t.join();
 
    EXPECT_TRUE(flist.empty());
+   EXPECT_EQ(total_popped.load(), static_cast<size_t>(kInit));
    EXPECT_FALSE(flist.contains(0));
-   std::cout << "[info] total_popped = " << total_popped.load() << '\n';
 }
 
 TEST(MutexForwardList, ConcurrentSize) {

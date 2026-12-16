@@ -41,12 +41,12 @@ class lockfree_list {
       if (prev != nullptr && next != nullptr) {
          Node* expected_next = curr;
          prev->next.compare_exchange_strong(expected_next, next,
-                                            std::memory_order_release,
+                                            std::memory_order_acq_rel,
                                             std::memory_order_relaxed);
 
          Node* expected_prev = curr;
          next->prev.compare_exchange_strong(expected_prev, prev,
-                                            std::memory_order_release,
+                                            std::memory_order_acq_rel,
                                             std::memory_order_relaxed);
       }
    }
@@ -57,7 +57,7 @@ class lockfree_list {
          if (curr == tail_.load(std::memory_order_acquire)) break;
          Node* n = curr->next.load(std::memory_order_acquire);
          if (n == nullptr) break;
-         head_.compare_exchange_weak(curr, n, std::memory_order_release,
+         head_.compare_exchange_weak(curr, n, std::memory_order_acq_rel,
                                      std::memory_order_relaxed);
          curr = head_.load(std::memory_order_acquire);
       }
@@ -69,7 +69,7 @@ class lockfree_list {
          if (curr == head_.load(std::memory_order_acquire)) break;
          Node* p = curr->prev.load(std::memory_order_acquire);
          if (p == nullptr) break;
-         tail_.compare_exchange_weak(curr, p, std::memory_order_release,
+         tail_.compare_exchange_weak(curr, p, std::memory_order_acq_rel,
                                      std::memory_order_relaxed);
          curr = tail_.load(std::memory_order_acquire);
       }
@@ -84,7 +84,7 @@ class lockfree_list {
    }
 
    ~lockfree_list() {
-      Node* curr = allocated_head_.load(std::memory_order_relaxed);
+      Node* curr = allocated_head_.load(std::memory_order_acquire);
       while (curr != nullptr) {
          Node* next = curr->alloc_next;
          delete curr;
@@ -114,7 +114,7 @@ class lockfree_list {
             head_.compare_exchange_strong(first, new_node,
                                           std::memory_order_release,
                                           std::memory_order_relaxed);
-            size_.fetch_add(1, std::memory_order_relaxed);
+            size_.fetch_add(1, std::memory_order_acq_rel);
             return;
          }
       }
@@ -139,13 +139,13 @@ class lockfree_list {
             tail_.compare_exchange_strong(last, new_node,
                                           std::memory_order_release,
                                           std::memory_order_relaxed);
-            size_.fetch_add(1, std::memory_order_relaxed);
+            size_.fetch_add(1, std::memory_order_acq_rel);
             return;
          }
       }
    }
 
-   void pop_front() {
+   bool pop_front() {
       Node* curr = head_.load(std::memory_order_acquire);
       while (curr != nullptr) {
          Node* next = curr->next.load(std::memory_order_acquire);
@@ -154,24 +154,28 @@ class lockfree_list {
             if (curr->deleted.compare_exchange_strong(
                     expected, true, std::memory_order_acq_rel,
                     std::memory_order_relaxed)) {
-               size_.fetch_sub(1, std::memory_order_relaxed);
+               size_.fetch_sub(1, std::memory_order_acq_rel);
                if (next != nullptr) {
-                  head_.compare_exchange_weak(curr, next,
-                                              std::memory_order_release,
+                  Node* expected_head = curr;
+                  head_.compare_exchange_weak(expected_head, next,
+                                              std::memory_order_acq_rel,
                                               std::memory_order_relaxed);
                }
-               return;
+               return true;
             }
          }
          if (next == nullptr || curr == tail_.load(std::memory_order_acquire))
-            return;
-         head_.compare_exchange_weak(curr, next, std::memory_order_release,
+            return false;
+         Node* expected_head = curr;
+         head_.compare_exchange_weak(expected_head, next,
+                                     std::memory_order_acq_rel,
                                      std::memory_order_relaxed);
          curr = next;
       }
+      return false;
    }
 
-   void pop_back() {
+   bool pop_back() {
       Node* curr = tail_.load(std::memory_order_acquire);
       while (curr != nullptr) {
          Node* prev = curr->prev.load(std::memory_order_acquire);
@@ -180,21 +184,25 @@ class lockfree_list {
             if (curr->deleted.compare_exchange_strong(
                     expected, true, std::memory_order_acq_rel,
                     std::memory_order_relaxed)) {
-               size_.fetch_sub(1, std::memory_order_relaxed);
+               size_.fetch_sub(1, std::memory_order_acq_rel);
                if (prev != nullptr) {
-                  tail_.compare_exchange_weak(curr, prev,
-                                              std::memory_order_release,
+                  Node* expected_tail = curr;
+                  tail_.compare_exchange_weak(expected_tail, prev,
+                                              std::memory_order_acq_rel,
                                               std::memory_order_relaxed);
                }
-               return;
+               return true;
             }
          }
          if (prev == nullptr || curr == head_.load(std::memory_order_acquire))
-            return;
-         tail_.compare_exchange_weak(curr, prev, std::memory_order_release,
+            return false;
+         Node* expected_tail = curr;
+         tail_.compare_exchange_weak(expected_tail, prev,
+                                     std::memory_order_acq_rel,
                                      std::memory_order_relaxed);
          curr = prev;
       }
+      return false;
    }
 
    void remove(const T& value) {
@@ -207,7 +215,7 @@ class lockfree_list {
             if (curr->deleted.compare_exchange_strong(
                     expected, true, std::memory_order_acq_rel,
                     std::memory_order_relaxed)) {
-               size_.fetch_sub(1, std::memory_order_relaxed);
+               size_.fetch_sub(1, std::memory_order_acq_rel);
                unlink_deleted(curr);
             }
          } else if (is_deleted) {
@@ -230,7 +238,7 @@ class lockfree_list {
       return false;
    }
 
-   size_t size() const { return size_.load(std::memory_order_relaxed); }
+   size_t size() const { return size_.load(std::memory_order_acquire); }
 
    bool empty() const { return size() == 0; }
 
@@ -239,7 +247,7 @@ class lockfree_list {
       dummy->deleted.store(true, std::memory_order_relaxed);
       head_.store(dummy, std::memory_order_release);
       tail_.store(dummy, std::memory_order_release);
-      size_.store(0, std::memory_order_relaxed);
+      size_.store(0, std::memory_order_release);
    }
 };
 

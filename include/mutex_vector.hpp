@@ -24,11 +24,13 @@ class mutex_vector {
       data_.push_back(value);
    }
 
-   void pop_back() {
+   bool pop_back() {
       std::unique_lock lock(mutex_);
       if (!data_.empty()) {
          data_.pop_back();
+         return true;
       }
+      return false;
    }
 
    T get(size_t index) const { return data_[index]; }

@@ -56,12 +56,11 @@ TEST(MutexVector, ConcurrentPopBack) {
 
    for (int i = 0; i < kInit; ++i) vec.push_back(i);
 
-   std::atomic<int> total_popped{0};
+   std::atomic<size_t> total_popped{0};
    std::vector<std::thread> threads;
    for (int t = 0; t < kThreads; ++t) {
       threads.emplace_back([&vec, &total_popped]() {
-         while (!vec.empty()) {
-            vec.pop_back();
+         while (vec.pop_back()) {
             total_popped.fetch_add(1, std::memory_order_relaxed);
          }
       });
@@ -69,7 +68,8 @@ TEST(MutexVector, ConcurrentPopBack) {
    for (auto& t : threads) t.join();
 
    EXPECT_TRUE(vec.empty());
-   EXPECT_GT(total_popped.load(), 0);
+   EXPECT_EQ(total_popped.load(), static_cast<size_t>(kInit));
+
    std::cout << "[info] total_popped = " << total_popped.load() << '\n';
 }
 

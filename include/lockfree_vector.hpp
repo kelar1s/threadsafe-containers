@@ -37,7 +37,7 @@ class lockfree_vector {
 
    ~lockfree_vector() {
       for (size_t i = 0; i < MAX_BLOCKS; ++i) {
-         T* block = blocks_[i].load(std::memory_order_relaxed);
+         T* block = blocks_[i].load(std::memory_order_acquire);
          if (block != nullptr) {
             delete[] block;
          }
@@ -56,34 +56,37 @@ class lockfree_vector {
       block[offset] = value;
    }
 
-   void pop_back() {
-      size_t current = size_.load();
+   bool pop_back() {
+      size_t current = size_.load(std::memory_order_acquire);
       while (current > 0) {
-         if (size_.compare_exchange_weak(current, current - 1)) {
-            break;
+         if (size_.compare_exchange_weak(current, current - 1,
+                                         std::memory_order_acq_rel,
+                                         std::memory_order_acquire)) {
+            return true;
          }
       }
+      return false;
    }
 
    T& operator[](size_t index) {
-      T* block = blocks_[index / BLOCK_SIZE].load(std::memory_order_relaxed);
+      T* block = blocks_[index / BLOCK_SIZE].load(std::memory_order_acquire);
       return block[index % BLOCK_SIZE];
    }
 
    const T& operator[](size_t index) const {
       const T* block =
-          blocks_[index / BLOCK_SIZE].load(std::memory_order_relaxed);
+          blocks_[index / BLOCK_SIZE].load(std::memory_order_acquire);
       return block[index % BLOCK_SIZE];
    }
 
    T get(size_t index) const {
       const T* block =
-          blocks_[index / BLOCK_SIZE].load(std::memory_order_relaxed);
+          blocks_[index / BLOCK_SIZE].load(std::memory_order_acquire);
       return block[index % BLOCK_SIZE];
    }
 
    void set(size_t index, const T& value) {
-      T* block = blocks_[index / BLOCK_SIZE].load(std::memory_order_relaxed);
+      T* block = blocks_[index / BLOCK_SIZE].load(std::memory_order_acquire);
       block[index % BLOCK_SIZE] = value;
    }
 

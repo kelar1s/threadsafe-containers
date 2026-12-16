@@ -1,6 +1,7 @@
 #pragma once
 
-#include <cassert>
+#include <atomic>
+#include <cstddef>
 
 #include "../../utils/bench_engine.hpp"
 
@@ -17,16 +18,15 @@ template <typename ListType>
 double flist_push_front(int num_threads, int total_elements) {
    ListType flist;
 
-   double elapsed = bench::measure_ms([&]() {
-      bench::parallel_chunks(num_threads, total_elements,
-                             [&](int start, int end) {
-                                for (int val = start; val < end; ++val) {
-                                   flist.push_front(val);
-                                }
-                             });
-   });
+   double elapsed = bench::measure_parallel_chunks(
+       num_threads, total_elements, [&](int start, int end) {
+          for (int val = start; val < end; ++val) {
+             flist.push_front(val);
+          }
+       });
 
-   assert(flist.size() == static_cast<size_t>(total_elements));
+   bench::verify(flist.size() == static_cast<size_t>(total_elements),
+                 "flist_push_front: size mismatch");
    return elapsed;
 }
 
@@ -35,16 +35,22 @@ double flist_contains(const ListType& flist, int num_threads,
                       int total_elements) {
    const int kTotalSearches = 60;
    int step = total_elements / kTotalSearches;
+   std::atomic<int> total_found{0};
 
-   return bench::measure_ms([&]() {
-      bench::parallel_chunks(num_threads, kTotalSearches,
-                             [&](int start, int end) {
-                                for (int i = start; i < end; ++i) {
-                                   bool found = flist.contains(i * step);
-                                   assert(found);
-                                }
-                             });
-   });
+   double elapsed = bench::measure_parallel_chunks(
+       num_threads, kTotalSearches, [&](int start, int end) {
+          int local_found = 0;
+          for (int i = start; i < end; ++i) {
+             if (flist.contains(i * step)) {
+                ++local_found;
+             }
+          }
+          total_found.fetch_add(local_found, std::memory_order_relaxed);
+       });
+
+   bench::verify(total_found.load() == kTotalSearches,
+                 "flist_contains: found count mismatch");
+   return elapsed;
 }
 
 template <typename ListType>
@@ -52,16 +58,22 @@ double flist_pop_front(int num_threads, int total_elements) {
    ListType flist;
    flist_setup(flist, total_elements);
 
-   double elapsed = bench::measure_ms([&]() {
-      bench::parallel_chunks(num_threads, total_elements,
-                             [&](int start, int end) {
-                                for (int i = start; i < end; ++i) {
-                                   flist.pop_front();
-                                }
-                             });
-   });
+   std::atomic<size_t> total_popped{0};
 
-   assert(flist.empty());
+   double elapsed = bench::measure_parallel_chunks(
+       num_threads, total_elements, [&](int start, int end) {
+          size_t local_popped = 0;
+          for (int i = start; i < end; ++i) {
+             if (flist.pop_front()) {
+                ++local_popped;
+             }
+          }
+          total_popped.fetch_add(local_popped, std::memory_order_relaxed);
+       });
+
+   bench::verify(total_popped.load() == static_cast<size_t>(total_elements),
+                 "flist_pop_front: popped count mismatch");
+   bench::verify(flist.empty(), "flist_pop_front: container not empty");
    return elapsed;
 }
 

@@ -30,18 +30,22 @@ class mutex_list {
       list_.push_back(value);
    }
 
-   void pop_front() {
+   bool pop_front() {
       std::unique_lock lock(mutex_);
       if (!list_.empty()) {
          list_.pop_front();
+         return true;
       }
+      return false;
    }
 
-   void pop_back() {
+   bool pop_back() {
       std::unique_lock lock(mutex_);
       if (!list_.empty()) {
          list_.pop_back();
+         return true;
       }
+      return false;
    }
 
    void remove(const T& value) {

@@ -47,20 +47,21 @@ TEST(LockfreeList, ConcurrentPopFrontAndBack) {
 
    for (int i = 0; i < kInit; ++i) list.push_back(i);
 
+   std::atomic<size_t> total_popped{0};
    std::vector<std::thread> threads;
    for (int t = 0; t < kThreads; ++t) {
-      threads.emplace_back([&list, t]() {
-         while (!list.empty()) {
-            if (t % 2 == 0)
-               list.pop_front();
-            else
-               list.pop_back();
+      threads.emplace_back([&list, &total_popped, t]() {
+         while (true) {
+            bool popped = (t % 2 == 0) ? list.pop_front() : list.pop_back();
+            if (!popped) break;
+            total_popped.fetch_add(1, std::memory_order_relaxed);
          }
       });
    }
    for (auto& t : threads) t.join();
 
    EXPECT_TRUE(list.empty());
+   EXPECT_EQ(total_popped.load(), static_cast<size_t>(kInit));
 }
 
 TEST(LockfreeList, ConcurrentRemove) {

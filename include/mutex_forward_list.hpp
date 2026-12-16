@@ -27,12 +27,14 @@ class mutex_forward_list {
       ++size_;
    }
 
-   void pop_front() {
+   bool pop_front() {
       std::unique_lock lock(mutex_);
       if (!list_.empty()) {
          list_.pop_front();
          --size_;
+         return true;
       }
+      return false;
    }
 
    bool contains(const T& value) const {
